@@ -1,0 +1,433 @@
+# ============================================
+# AS SOLUTIONS INSTAGRAM AUTO-REPLY BOT
+# Optimized for Google Colab
+# Instagram: @as_solutions_tech1
+# ============================================
+
+# STEP 1: Install required package (run this first in Colab)
+# !pip install instagrapi
+
+import time
+import json
+from instagrapi import Client
+from instagrapi.exceptions import LoginRequired, ChallengeRequired
+import logging
+from datetime import datetime
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+class ASolutionsInstagramBot:
+    def __init__(self, username, password):
+        """Initialize the AS Solutions Instagram bot"""
+        self.username = username
+        self.password = password
+        self.client = Client()
+        self.replied_messages = set()
+        self.auto_replies = {}
+        self.stats = {
+            'total_messages': 0,
+            'total_replies': 0,
+            'start_time': datetime.now()
+        }
+        
+    def login(self):
+        """Login to Instagram account"""
+        try:
+            logger.info(f"🔐 Logging in as @{self.username}...")
+            self.client.login(self.username, self.password)
+            logger.info("✅ Login successful!")
+            logger.info(f"👤 Logged in as: @{self.username}")
+            return True
+        except ChallengeRequired as e:
+            logger.error("⚠️ Instagram Challenge Required!")
+            logger.error("Solution: Log into Instagram manually first, complete any verification, then try again")
+            return False
+        except Exception as e:
+            logger.error(f"❌ Login failed: {e}")
+            logger.error("Tip: Check your username and password")
+            return False
+    
+    def set_auto_reply(self, keyword, response):
+        """Set an auto-reply for a specific keyword"""
+        self.auto_replies[keyword.lower()] = response
+    
+    def set_default_reply(self, response):
+        """Set a default reply for unmatched messages"""
+        self.auto_replies['_default_'] = response
+    
+    def check_messages(self):
+        """Check for new direct messages"""
+        try:
+            threads = self.client.direct_threads(amount=20)
+            
+            for thread in threads:
+                thread_id = thread.id
+                messages = thread.messages
+                
+                if not messages:
+                    continue
+                
+                # Get the most recent message
+                latest_message = messages[0]
+                message_id = latest_message.id
+                
+                # Skip if already replied
+                if message_id in self.replied_messages:
+                    continue
+                
+                # Skip if message is from the bot itself
+                if latest_message.user_id == self.client.user_id:
+                    continue
+                
+                # Process the message
+                message_text = latest_message.text
+                if message_text:
+                    sender_username = thread.users[0].username if thread.users else "Unknown"
+                    logger.info(f"📩 New message from @{sender_username}: {message_text}")
+                    self.send_auto_reply(thread_id, message_text, message_id)
+                    self.stats['total_messages'] += 1
+                    
+        except LoginRequired:
+            logger.error("⚠️ Login required - session expired")
+            return False
+        except Exception as e:
+            logger.error(f"❌ Error checking messages: {e}")
+            return False
+        
+        return True
+    
+    def send_auto_reply(self, thread_id, incoming_message, message_id):
+        """Send an automatic reply based on the incoming message"""
+        try:
+            # Find matching keyword
+            reply_text = None
+            incoming_lower = incoming_message.lower()
+            
+            for keyword, response in self.auto_replies.items():
+                if keyword == '_default_':
+                    continue
+                if keyword in incoming_lower:
+                    reply_text = response
+                    logger.info(f"✅ Matched keyword: '{keyword}'")
+                    break
+            
+            # Use default reply if no keyword matched
+            if not reply_text and '_default_' in self.auto_replies:
+                reply_text = self.auto_replies['_default_']
+                logger.info("📨 Using default reply")
+            
+            # Send the reply
+            if reply_text:
+                self.client.direct_send(reply_text, thread_ids=[thread_id])
+                self.replied_messages.add(message_id)
+                self.stats['total_replies'] += 1
+                logger.info(f"✉️ Sent reply successfully")
+                logger.info(f"📊 Stats: {self.stats['total_replies']} replies sent")
+            else:
+                logger.info("⚠️ No matching reply found")
+                
+        except Exception as e:
+            logger.error(f"❌ Error sending reply: {e}")
+    
+    def show_stats(self):
+        """Display bot statistics"""
+        runtime = datetime.now() - self.stats['start_time']
+        print("\n" + "="*60)
+        print("📊 BOT STATISTICS")
+        print("="*60)
+        print(f"⏱️  Runtime: {runtime}")
+        print(f"📩 Total Messages Received: {self.stats['total_messages']}")
+        print(f"✉️  Total Replies Sent: {self.stats['total_replies']}")
+        print("="*60 + "\n")
+    
+    def run(self, check_interval=30, show_stats_interval=300):
+        """Run the bot continuously"""
+        print("\n" + "="*60)
+        print("🚀 AS SOLUTIONS INSTAGRAM AUTO-REPLY BOT")
+        print("="*60)
+        print(f"📱 Account: @{self.username}")
+        print(f"⏱️  Check Interval: {check_interval} seconds")
+        print(f"🌐 Running on: Google Colab")
+        print("="*60)
+        logger.info("🛑 Press 'Stop' button in Colab to stop the bot\n")
+        
+        last_stats_time = time.time()
+        
+        try:
+            while True:
+                success = self.check_messages()
+                if not success:
+                    logger.warning("🔄 Retrying login...")
+                    if not self.login():
+                        logger.error("❌ Failed to reconnect. Stopping bot.")
+                        break
+                
+                # Show stats periodically
+                if time.time() - last_stats_time >= show_stats_interval:
+                    self.show_stats()
+                    last_stats_time = time.time()
+                
+                time.sleep(check_interval)
+                
+        except KeyboardInterrupt:
+            print("\n" + "="*60)
+            logger.info("🛑 Bot stopped by user")
+            self.show_stats()
+            print("="*60 + "\n")
+        except Exception as e:
+            logger.error(f"💥 Bot crashed: {e}")
+            self.show_stats()
+
+
+# ============================================
+# CONFIGURATION FOR AS SOLUTIONS
+# ============================================
+
+def start_as_solutions_bot():
+    """Main function to start the AS Solutions bot"""
+    
+    # ============================================
+    # INSTAGRAM CREDENTIALS
+    # ============================================
+    USERNAME = "as_solutions_tech1"  # AS Solutions Instagram username
+    PASSWORD = "ASsolutions@2025"   # ⚠️ REPLACE THIS WITH YOUR ACTUAL PASSWORD
+    
+    # Create bot instance
+    print("🔧 Initializing AS Solutions Instagram Bot...")
+    bot = ASolutionsInstagramBot(USERNAME, PASSWORD)
+    
+    # Login
+    if not bot.login():
+        print("\n❌ Login failed. Please check:")
+        print("1. Your password is correct")
+        print("2. You don't have 2FA enabled (or use app-specific password)")
+        print("3. Instagram hasn't flagged your account")
+        return
+    
+    print("\n🎯 Configuring auto-replies for AS Solutions...\n")
+    
+    # ============================================
+    # GREETING MESSAGES
+    # ============================================
+    bot.set_auto_reply("hello", 
+        "👋 Hello! Welcome to AS Solutions!\n\n"
+        "We provide top-tier IT services including:\n"
+        "💻 Web Development\n"
+        "🔒 Cyber Security\n"
+        "📱 Mobile Apps\n"
+        "☁️ Cloud Solutions\n"
+        "🎯 IT Consulting\n\n"
+        "How can we help you today?")
+    
+    bot.set_auto_reply("hi", 
+        "Hi there! 👋 Thanks for contacting AS Solutions.\n\n"
+        "We're your trusted IT partner! What service are you interested in?")
+    
+    bot.set_auto_reply("hey", 
+        "Hey! 🙌 Great to hear from you!\n\n"
+        "AS Solutions is here to help with all your IT needs. What can we do for you?")
+    
+    # ============================================
+    # WEB DEVELOPMENT
+    # ============================================
+    bot.set_auto_reply("website", 
+        "🌐 WEB DEVELOPMENT SERVICES\n\n"
+        "We build stunning, responsive websites:\n"
+        "✅ Custom Web Applications\n"
+        "✅ E-commerce Platforms\n"
+        "✅ Corporate Websites\n"
+        "✅ Landing Pages\n"
+        "✅ CMS Solutions\n\n"
+        "📧 kumaranoop69354@gmail.com\n"
+        "📱 +91 7015893578")
+    
+    bot.set_auto_reply("web", 
+        "💻 Our Web Development includes:\n\n"
+        "• React, Angular, Vue.js\n"
+        "• Node.js, Python, PHP\n"
+        "• WordPress, Shopify\n"
+        "• Responsive Design\n"
+        "• SEO Optimized\n\n"
+        "📞 Contact: +91 7015893578")
+    
+    bot.set_auto_reply("app", 
+        "📱 MOBILE APP DEVELOPMENT\n\n"
+        "We create amazing mobile experiences:\n"
+        "✅ iOS & Android Apps\n"
+        "✅ Cross-platform (React Native, Flutter)\n"
+        "✅ Native Development\n"
+        "✅ UI/UX Design\n\n"
+        "Let's build your app!\n"
+        "📱 +91 7015893578")
+    
+    # ============================================
+    # CYBER SECURITY
+    # ============================================
+    bot.set_auto_reply("security", 
+        "🔒 CYBER SECURITY SERVICES\n\n"
+        "Protect your digital assets:\n"
+        "✅ Security Audits\n"
+        "✅ Penetration Testing\n"
+        "✅ Vulnerability Scanning\n"
+        "✅ Security Consulting\n"
+        "✅ Incident Response\n\n"
+        "📧 kumaranoop69354@gmail.com\n"
+        "📱 +91 7015893578")
+    
+    bot.set_auto_reply("cyber", 
+        "🛡️ AS Solutions Cyber Security:\n\n"
+        "• Network Security\n"
+        "• Application Security\n"
+        "• Cloud Security\n"
+        "• Security Training\n\n"
+        "Free consultation available! 🔐\n"
+        "📞 +91 7015893578")
+    
+    bot.set_auto_reply("hacking", 
+        "🔐 ETHICAL HACKING SERVICES\n\n"
+        "✅ Ethical Hacking & Pen Testing\n"
+        "✅ Security Audits\n"
+        "✅ Vulnerability Assessments\n"
+        "✅ Security Training\n\n"
+        "Protect before hackers attack! 🛡️\n"
+        "📱 +91 7015893578")
+    
+    # ============================================
+    # PRICING & QUOTES
+    # ============================================
+    bot.set_auto_reply("price", 
+        "💰 PRICING INFORMATION\n\n"
+        "Custom quotes based on:\n"
+        "• Project scope\n"
+        "• Timeline\n"
+        "• Technology stack\n"
+        "• Support needs\n\n"
+        "📧 kumaranoop69354@gmail.com\n"
+        "📱 +91 7015893578\n\n"
+        "Quote within 24 hours! ⚡")
+    
+    bot.set_auto_reply("cost", 
+        "💵 Competitive Pricing!\n\n"
+        "Each project is unique.\n\n"
+        "📧 kumaranoop69354@gmail.com\n"
+        "📱 WhatsApp: +91 7015893578\n\n"
+        "Fast response guaranteed! ⚡")
+    
+    bot.set_auto_reply("quote", 
+        "📋 REQUEST A QUOTE\n\n"
+        "Share:\n"
+        "1️⃣ Service needed\n"
+        "2️⃣ Project details\n"
+        "3️⃣ Timeline\n"
+        "4️⃣ Budget range\n\n"
+        "📧 kumaranoop69354@gmail.com\n"
+        "📱 +91 7015893578")
+    
+    # ============================================
+    # CLOUD & CONSULTING
+    # ============================================
+    bot.set_auto_reply("cloud", 
+        "☁️ CLOUD SOLUTIONS\n\n"
+        "Migrate to cloud:\n"
+        "✅ AWS, Azure, Google Cloud\n"
+        "✅ Cloud Migration\n"
+        "✅ DevOps & CI/CD\n"
+        "✅ Cloud Security\n"
+        "✅ Cost Optimization\n\n"
+        "📞 +91 7015893578")
+    
+    bot.set_auto_reply("consulting", 
+        "🎯 IT CONSULTING\n\n"
+        "Expert guidance for:\n"
+        "✅ Digital Transformation\n"
+        "✅ IT Strategy\n"
+        "✅ Technology Selection\n"
+        "✅ Process Optimization\n\n"
+        "Book consultation!\n"
+        "📱 +91 7015893578")
+    
+    # ============================================
+    # CONTACT INFO
+    # ============================================
+    bot.set_auto_reply("contact", 
+        "📞 CONTACT AS SOLUTIONS\n\n"
+        "📧 kumaranoop69354@gmail.com\n"
+        "📱 WhatsApp: +91 7015893578\n"
+        "📍 Bahadurgarh, Haryana, India\n"
+        "📸 Instagram: @as_solutions_tech1\n\n"
+        "Hours: Mon-Fri, 9 AM - 6 PM IST\n"
+        "Reply within 2 hours! ⚡")
+    
+    bot.set_auto_reply("email", 
+        "📧 Email Us:\n\n"
+        "📨 kumaranoop69354@gmail.com\n\n"
+        "For all inquiries:\n"
+        "• Web Development\n"
+        "• Cyber Security\n"
+        "• Mobile Apps\n"
+        "• IT Consulting\n\n"
+        "We reply within 2-4 hours! ⚡")
+    
+    bot.set_auto_reply("whatsapp", 
+        "📱 WhatsApp Us:\n\n"
+        "+91 7015893578\n\n"
+        "Quick responses!\n"
+        "Available Mon-Fri, 9 AM - 6 PM IST")
+    
+    # ============================================
+    # SERVICES & PORTFOLIO
+    # ============================================
+    bot.set_auto_reply("services", 
+        "🎯 AS SOLUTIONS SERVICES\n\n"
+        "1️⃣ Web Development\n"
+        "2️⃣ Mobile App Development\n"
+        "3️⃣ Cyber Security\n"
+        "4️⃣ Cloud Solutions\n"
+        "5️⃣ IT Consulting\n"
+        "6️⃣ Digital Marketing\n\n"
+        "Which interests you? 🤔")
+    
+    bot.set_auto_reply("portfolio", 
+        "🎨 OUR WORK\n\n"
+        "We've delivered:\n"
+        "✅ 200+ Websites\n"
+        "✅ 50+ Mobile Apps\n"
+        "✅ 100+ Security Audits\n"
+        "✅ 30+ Cloud Migrations\n\n"
+        "📧 Request portfolio:\n"
+        "kumaranoop69354@gmail.com")
+    
+    # ============================================
+    # DEFAULT REPLY
+    # ============================================
+    bot.set_default_reply(
+        "👋 Thanks for contacting AS Solutions!\n\n"
+        "We specialize in:\n"
+        "💻 Web & App Development\n"
+        "🔒 Cyber Security\n"
+        "☁️ Cloud Solutions\n"
+        "🎯 IT Consulting\n\n"
+        "A team member will respond shortly!\n\n"
+        "📧 kumaraxxxxx@gmail.com\n"
+        "📱 +91 7xxxxx78")
+    
+    # ============================================
+    # START THE BOT
+    # ============================================
+    print("✅ All auto-replies configured!")
+    print("🚀 Starting AS Solutions Instagram Bot...\n")
+    
+    # Run bot - checks every 30 seconds, shows stats every 5 minutes
+    bot.run(check_interval=30, show_stats_interval=300)
+
+
+# ============================================
+# RUN THE BOT
+# ============================================
+if __name__ == "__main__":
+    start_as_solutions_bot()
